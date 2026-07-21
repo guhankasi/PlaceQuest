@@ -251,15 +251,22 @@ export const PlaceDetails = () => {
       </header>
 
       {/* Hero Section */}
-      <div className="relative h-[60vh] overflow-hidden">
-        <motion.img
-          data-testid={PLACE.heroImage}
-          initial={{ scale: 1.1, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          src={photoUrl || 'https://images.pexels.com/photos/16497359/pexels-photo-16497359.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940'}
-          alt={place.displayName?.text}
-          className="w-full h-full object-cover"
-        />
+      <div className="relative h-[60vh] overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-emerald-950 dark:from-slate-900 dark:via-black dark:to-[#1a1400]">
+        {photoUrl ? (
+          <motion.img
+            data-testid={PLACE.heroImage}
+            initial={{ scale: 1.1, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            src={photoUrl}
+            alt={place.displayName?.text}
+            onError={(e) => { e.target.style.display = 'none'; }}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div data-testid={PLACE.heroImage} className="w-full h-full flex items-center justify-center">
+            <MapPin className="w-32 h-32 text-white/10" strokeWidth={1} />
+          </div>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 p-8 text-white">
           <div className="max-w-7xl mx-auto">

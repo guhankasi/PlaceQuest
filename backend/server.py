@@ -320,7 +320,7 @@ async def autocomplete(
                 "curated": True
             }
         }
-        for _, place in curated_matches[:5]
+        for _, place in curated_matches[:8]
     ]
     
     # === GOOGLE PLACES API SEARCH (exhaustive) ===
@@ -361,8 +361,8 @@ async def autocomplete(
         except Exception as e:
             logger.error(f"Google autocomplete error: {e}")
     
-    # Merge: curated first, then Google. Cap at 12 total.
-    merged = curated_suggestions + google_suggestions[:12 - len(curated_suggestions)]
+    # Merge: curated first, then Google. Cap at 15 total.
+    merged = curated_suggestions + google_suggestions[:15 - len(curated_suggestions)]
     return {"suggestions": merged}
 
 # Build a lookup dict for fast access
@@ -484,10 +484,20 @@ async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int =
             
             if r.status_code == 200:
                 data = r.json()
+                seen_ids = {p["id"] for p in curated_results}
+                seen_ids.add(place_id)  # exclude the current place itself
+                excluded_types = {"lodging", "tour_operator", "travel_agency"}
                 for gp in data.get("places", []):
+                    gp_id = gp.get("id")
+                    if not gp_id or gp_id in seen_ids:
+                        continue
+                    # Skip lodging/tour_operator primary types
+                    if gp.get("primaryType") in excluded_types:
+                        continue
+                    seen_ids.add(gp_id)
                     photos = gp.get("photos", [])
                     google_results.append({
-                        "id": gp.get("id"),
+                        "id": gp_id,
                         "displayName": gp.get("displayName", {}),
                         "formattedAddress": gp.get("formattedAddress", ""),
                         "location": gp.get("location", {}),
@@ -506,16 +516,16 @@ async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int =
 
 @api_router.get("/places/photo/{name:path}")
 async def get_photo(name: str, maxWidthPx: int = 1200):
-    """Get place photo URL - returns curated image for India places"""
+    """Get place photo URL - returns curated image for India places, Google photo URL for Google places"""
     # Curated India places
     if name.startswith("india_curated/"):
         place_id = name.replace("india_curated/", "")
         if place_id in INDIA_PLACES_MAP:
             return {"photoUrl": INDIA_PLACES_MAP[place_id]["image"]}
     
-    # Google Places API fallback
+    # Google Places API
     if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
-        return {"photoUrl": "https://images.pexels.com/photos/16497359/pexels-photo-16497359.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"}
+        raise HTTPException(status_code=404, detail="Photo unavailable")
     
     try:
         async with httpx.AsyncClient(follow_redirects=True) as client:
@@ -530,6 +540,8 @@ async def get_photo(name: str, maxWidthPx: int = 1200):
             raise HTTPException(status_code=r.status_code, detail=r.text)
         
         return {"photoUrl": str(r.url)}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Photo error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
