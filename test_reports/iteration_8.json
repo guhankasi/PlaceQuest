@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 8: Verified auth-gated Claude chat. Backend chat endpoints return 401 for anonymous/invalid tokens; stream/history work for authenticated user. Frontend shows login prompt for anon and full chat UI for authenticated users. Streaming works. All regression tests (places, autocomplete, nearby, place details, auth/me) pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_chat_auth_gate.py",
+    "/app/test_reports/pytest/iteration_8.xml"
+  ],
+  "action_items": [
+    "(optional cleanup) 18 legacy chat_messages rows with user_id='anon' remain in DB from prior iterations. Not blocking, but consider a one-time cleanup script."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 906 lines - consider splitting into routers (auth, places, chat, user) for maintainability.",
+    "Chat history endpoint returns empty array for sessions not owned by the user (silent). This is fine for privacy but could optionally 404 to avoid leaking session-existence signals - current behavior is safer as specified.",
+    "In chat_stream, prior history is injected as a single text block prepended to the new message rather than actual LlmChat multi-turn calls. Works, but token cost grows linearly with conversation length; consider a summarize-on-N-turns strategy."
+  ],
+  "updated_files": ["/app/backend/tests/test_chat_auth_gate.py"],
+  "success_rate": {"backend": "100% (11/11 passed, 1 skipped due to pytest-xdist worker isolation - verified manually via mongo query)", "frontend": "100%"},
+  "test_credentials": "Bearer test_session_1784616648354 / cookie session_token=test_session_1784616648354 (user_id: test-user-1784616648354, name: Test User)",
+  "seed_data_creation": "None; used pre-existing test user from prior iterations.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Auth gate on /api/chat/stream and /api/chat/history/{session_id} is fully working. All new chat_messages created after fix have proper user_id (verified via mongo). ChatAssistant.js UI login prompt (data-testid=chat-login-prompt, chat-signin-button) renders correctly for anon; input+suggestions render for authenticated. Streaming SSE (session/delta/done events) confirmed end-to-end with Claude Sonnet 4.6.",
+  "rca of the issue": "N/A - feature validation, no bug found."
+}

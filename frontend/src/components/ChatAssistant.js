@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, Sparkles, Loader2 } from 'lucide-react';
+import { MessageCircle, X, Send, Sparkles, Loader2, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -49,6 +51,8 @@ function applyInline(text) {
 }
 
 export const ChatAssistant = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -57,15 +61,15 @@ export const ChatAssistant = () => {
   const messagesEndRef = useRef(null);
   const abortRef = useRef(null);
 
-  // Load prior history on open
+  // Load prior history on open (only when authenticated)
   useEffect(() => {
-    if (open && sessionId && messages.length === 0) {
-      fetch(`${API_URL}/api/chat/history/${sessionId}`)
-        .then(r => r.json())
+    if (open && user && sessionId && messages.length === 0) {
+      fetch(`${API_URL}/api/chat/history/${sessionId}`, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : { messages: [] })
         .then(d => setMessages(d.messages || []))
         .catch(() => {});
     }
-  }, [open, sessionId, messages.length]);
+  }, [open, sessionId, messages.length, user]);
 
   // Autoscroll
   useEffect(() => {
@@ -96,6 +100,12 @@ export const ChatAssistant = () => {
         body: JSON.stringify({ message: userMsg, session_id: sessionId || null }),
       });
 
+      if (response.status === 401) {
+        toast.error('Please sign in to chat with Claude');
+        setMessages((prev) => prev.filter((m) => m.role !== 'assistant' || m.content));
+        navigate('/login');
+        return;
+      }
       if (!response.ok || !response.body) {
         throw new Error('Chat request failed');
       }
@@ -218,10 +228,28 @@ export const ChatAssistant = () => {
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-              {messages.length === 0 && (
+              {!user ? (
+                <div className="h-full flex flex-col items-center justify-center text-center px-4" data-testid="chat-login-prompt">
+                  <div className="w-16 h-16 rounded-full bg-emerald-800/10 dark:bg-[#D4AF37]/10 flex items-center justify-center mb-4">
+                    <Lock className="w-8 h-8 text-emerald-800 dark:text-[#D4AF37]" />
+                  </div>
+                  <h3 className="text-lg font-medium mb-2">Sign in to chat with Claude</h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+                    Your personal AI travel assistant is available for signed-in explorers. Sign in with Google to start planning your next adventure.
+                  </p>
+                  <Button
+                    data-testid="chat-signin-button"
+                    onClick={() => { setOpen(false); navigate('/login'); }}
+                    className="bg-emerald-800 hover:bg-emerald-900 dark:bg-[#D4AF37] dark:hover:bg-[#C4A030] text-white dark:text-black"
+                  >
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Sign In to Continue
+                  </Button>
+                </div>
+              ) : messages.length === 0 ? (
                 <div className="text-center py-6">
                   <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
-                    Hi! I'm your travel assistant powered by Claude. Ask me anything about exploring India.
+                    Hi {user.name?.split(' ')[0] || 'traveler'}! I'm your travel assistant powered by Claude. Ask me anything about exploring India.
                   </p>
                   <div className="space-y-2">
                     {SUGGESTIONS.map((s, i) => (
@@ -236,9 +264,9 @@ export const ChatAssistant = () => {
                     ))}
                   </div>
                 </div>
-              )}
+              ) : null}
 
-              {messages.map((msg, i) => (
+              {user && messages.map((msg, i) => (
                 <div
                   key={i}
                   data-testid={`chat-message-${msg.role}-${i}`}
@@ -268,32 +296,34 @@ export const ChatAssistant = () => {
             </div>
 
             {/* Input */}
-            <div className="border-t border-slate-200 dark:border-white/10 p-3 bg-white dark:bg-[#0F0F0F]">
-              <div className="flex gap-2 items-end">
-                <textarea
-                  data-testid="chat-input"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  rows={1}
-                  placeholder="Ask about a place, plan a trip..."
-                  className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-2 text-sm focus:outline-none focus:border-emerald-800 dark:focus:border-[#D4AF37] max-h-32"
-                  disabled={streaming}
-                />
-                <Button
-                  data-testid="chat-send-button"
-                  onClick={() => sendMessage(input)}
-                  disabled={!input.trim() || streaming}
-                  size="icon"
-                  className="h-10 w-10 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-[#D4AF37] dark:hover:bg-[#C4A030] text-white dark:text-black"
-                >
-                  {streaming ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                </Button>
+            {user && (
+              <div className="border-t border-slate-200 dark:border-white/10 p-3 bg-white dark:bg-[#0F0F0F]">
+                <div className="flex gap-2 items-end">
+                  <textarea
+                    data-testid="chat-input"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    rows={1}
+                    placeholder="Ask about a place, plan a trip..."
+                    className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-2 text-sm focus:outline-none focus:border-emerald-800 dark:focus:border-[#D4AF37] max-h-32"
+                    disabled={streaming}
+                  />
+                  <Button
+                    data-testid="chat-send-button"
+                    onClick={() => sendMessage(input)}
+                    disabled={!input.trim() || streaming}
+                    size="icon"
+                    className="h-10 w-10 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-[#D4AF37] dark:hover:bg-[#C4A030] text-white dark:text-black"
+                  >
+                    {streaming ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  </Button>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2 text-center">
+                  Powered by Anthropic Claude Sonnet 4.6
+                </p>
               </div>
-              <p className="text-[10px] text-slate-400 mt-2 text-center">
-                Powered by Anthropic Claude Sonnet 4.6
-              </p>
-            </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

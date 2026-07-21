@@ -804,14 +804,10 @@ class ChatRequest(BaseModel):
 
 @api_router.post("/chat/stream")
 async def chat_stream(body: ChatRequest, request: Request, authorization: Optional[str] = Header(None)):
-    """Stream a Claude Sonnet 4.6 response via Server-Sent Events. Session-scoped multi-turn conversation."""
-    # Try to identify user (optional — anonymous chat also allowed)
-    user_id = "anon"
-    try:
-        user = await get_current_user(request, authorization)
-        user_id = user.user_id
-    except HTTPException:
-        pass
+    """Stream a Claude Sonnet 4.6 response via Server-Sent Events. Session-scoped multi-turn conversation. REQUIRES AUTHENTICATION."""
+    # Authentication is now required to protect the LLM key from anonymous abuse
+    user = await get_current_user(request, authorization)
+    user_id = user.user_id
     
     # Session id (persistent per browser)
     session_id = body.session_id or f"chat_{uuid.uuid4().hex[:16]}"
@@ -885,10 +881,11 @@ async def chat_stream(body: ChatRequest, request: Request, authorization: Option
     )
 
 @api_router.get("/chat/history/{session_id}")
-async def chat_history(session_id: str):
-    """Return persisted chat history for a session (public — client keeps the opaque session_id)."""
+async def chat_history(session_id: str, request: Request, authorization: Optional[str] = Header(None)):
+    """Return persisted chat history for a session — user must own the session."""
+    user = await get_current_user(request, authorization)
     msgs = await db.chat_messages.find(
-        {"session_id": session_id},
+        {"session_id": session_id, "user_id": user.user_id},
         {"_id": 0, "role": 1, "content": 1, "timestamp": 1}
     ).sort("timestamp", 1).to_list(200)
     return {"session_id": session_id, "messages": msgs}
