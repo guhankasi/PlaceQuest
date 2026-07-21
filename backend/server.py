@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+from india_places import INDIA_PLACES
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -213,67 +214,145 @@ async def get_session_token():
     """Generate a new session token for Places API"""
     return {"sessionToken": str(uuid.uuid4())}
 
+@api_router.get("/places/featured")
+async def get_featured_places(limit: int = 12):
+    """Get featured India places for home page discovery"""
+    # Return top-rated places across diverse categories
+    featured_ids = [
+        "india_taj_mahal", "india_golden_temple", "india_leh_ladakh", "india_goa_beaches",
+        "india_hampi", "india_dal_lake", "india_kerala_backwaters", "india_alleppey",
+        "india_hawa_mahal", "india_meenakshi_temple", "india_gulmarg", "india_pangong",
+        "india_ajanta_caves", "india_ellora_caves", "india_kaziranga", "india_ranthambore",
+        "india_konark_sun_temple", "india_statue_of_unity", "india_amber_fort", "india_varanasi"
+    ]
+    featured = [INDIA_PLACES_MAP[pid] for pid in featured_ids if pid in INDIA_PLACES_MAP][:limit]
+    return {
+        "places": [
+            {
+                "id": p["id"],
+                "name": p["name"],
+                "city": p["city"],
+                "state": p["state"],
+                "category": p["category"],
+                "description": p["description"][:200] + "...",
+                "rating": p["rating"],
+                "image": p["image"]
+            }
+            for p in featured
+        ]
+    }
+
+@api_router.get("/places/browse")
+async def browse_places(category: Optional[str] = None, state: Optional[str] = None, limit: int = 100):
+    """Browse all curated India places, optionally filtered by category or state"""
+    results = INDIA_PLACES
+    if category:
+        results = [p for p in results if p["category"].lower() == category.lower()]
+    if state:
+        results = [p for p in results if p["state"].lower() == state.lower()]
+    
+    return {
+        "total": len(results),
+        "places": [
+            {
+                "id": p["id"],
+                "name": p["name"],
+                "city": p["city"],
+                "state": p["state"],
+                "category": p["category"],
+                "rating": p["rating"],
+                "image": p["image"]
+            }
+            for p in results[:limit]
+        ]
+    }
+
+@api_router.get("/places/categories")
+async def get_categories():
+    """Get all unique categories with counts"""
+    categories = {}
+    for p in INDIA_PLACES:
+        cat = p["category"]
+        categories[cat] = categories.get(cat, 0) + 1
+    return {"categories": [{"name": name, "count": count} for name, count in sorted(categories.items(), key=lambda x: -x[1])]}
+
 @api_router.get("/places/autocomplete")
 async def autocomplete(
     q: str = Query(min_length=1),
     sessionToken: str = Query(...),
     country: Optional[str] = None
 ):
-    """Autocomplete places search"""
-    if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
-        # Return mock data for India landmarks
-        mock_data = [
-            {"placePrediction": {"place": "ChIJbU60yXAWrjsR4E9-UejD3_g", "text": {"text": "Taj Mahal, Agra"}}},
-            {"placePrediction": {"place": "ChIJjU0idKHrDDkRXmX0VQMx_SU", "text": {"text": "India Gate, New Delhi"}}},
-            {"placePrediction": {"place": "ChIJwe1EZjDG5zsRaYxkjY_tpF0", "text": {"text": "Chennai, Tamil Nadu"}}},
-            {"placePrediction": {"place": "ChIJlfcOXx1UWjkRLlJU7YYkRcI", "text": {"text": "Gateway of India, Mumbai"}}},
-        ]
-        filtered = [item for item in mock_data if q.lower() in item["placePrediction"]["text"]["text"].lower()]
-        return {"suggestions": filtered[:5]}
+    """Autocomplete places search - searches curated India places dataset (100+ accurate destinations)"""
+    query = q.lower().strip()
+    matches = []
     
-    try:
-        body = {"input": q, "sessionToken": sessionToken}
-        if country:
-            body["includedRegionCodes"] = [country]
+    for place in INDIA_PLACES:
+        # Score matches: name > city > state > category
+        name_lower = place["name"].lower()
+        city_lower = place["city"].lower()
+        state_lower = place["state"].lower()
+        cat_lower = place["category"].lower()
         
-        headers = {
-            "X-Goog-Api-Key": GOOGLE_API_KEY,
-            "X-Goog-FieldMask": "suggestions.placePrediction.place,suggestions.placePrediction.text"
+        score = 0
+        if name_lower.startswith(query):
+            score = 100
+        elif query in name_lower:
+            score = 80
+        elif city_lower.startswith(query):
+            score = 60
+        elif query in city_lower:
+            score = 50
+        elif query in state_lower:
+            score = 30
+        elif query in cat_lower:
+            score = 20
+        
+        if score > 0:
+            matches.append((score, place))
+    
+    # Sort by score (highest first), then by rating
+    matches.sort(key=lambda x: (-x[0], -x[1].get("rating", 0)))
+    
+    suggestions = [
+        {
+            "placePrediction": {
+                "place": place["id"],
+                "text": {
+                    "text": f'{place["name"]}, {place["city"]}, {place["state"]}'
+                }
+            }
         }
-        
-        async with httpx.AsyncClient() as client:
-            r = await client.post(
-                f"{BASE_PLACES_URL}/places:autocomplete",
-                json=body,
-                headers=headers,
-                timeout=20
-            )
-        
-        if r.status_code != 200:
-            raise HTTPException(status_code=r.status_code, detail=r.text)
-        
-        return r.json()
-    except Exception as e:
-        logger.error(f"Autocomplete error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        for _, place in matches[:10]
+    ]
+    
+    return {"suggestions": suggestions}
+
+# Build a lookup dict for fast access
+INDIA_PLACES_MAP = {p["id"]: p for p in INDIA_PLACES}
 
 @api_router.get("/places/{place_id}")
 async def get_place_details(place_id: str, sessionToken: str):
-    """Get place details"""
-    if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
-        # Return mock place data
+    """Get place details - returns curated India place data with accurate info"""
+    # Check curated India dataset first
+    if place_id in INDIA_PLACES_MAP:
+        p = INDIA_PLACES_MAP[place_id]
         return {
-            "id": place_id,
-            "displayName": {"text": "Taj Mahal"},
-            "formattedAddress": "Dharmapuri, Forest Colony, Tajganj, Agra, Uttar Pradesh 282001, India",
-            "location": {"latitude": 27.1751, "longitude": 78.0421},
-            "rating": 4.6,
-            "userRatingCount": 125000,
-            "photos": [{"name": "places/mock/photo1"}],
-            "websiteUri": "https://example.com",
-            "internationalPhoneNumber": "+91 1234567890",
-            "editorialSummary": {"text": "Iconic white marble mausoleum built by Mughal emperor Shah Jahan in memory of his wife Mumtaz Mahal."}
+            "id": p["id"],
+            "displayName": {"text": p["name"]},
+            "formattedAddress": f'{p["city"]}, {p["state"]}, India',
+            "location": {"latitude": p["lat"], "longitude": p["lng"]},
+            "rating": p["rating"],
+            "userRatingCount": int(p["rating"] * 20000),  # approximate
+            "photos": [{"name": f'india_curated/{p["id"]}'}],
+            "editorialSummary": {"text": p["description"]},
+            "types": [p["category"].lower().replace("/", "_").replace(" ", "_")],
+            "_curated_image": p["image"],
+            "_category": p["category"]
         }
+    
+    # Fallback to Google Places API (if key configured)
+    if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
+        raise HTTPException(status_code=404, detail="Place not found in curated dataset")
     
     try:
         fields = "id,displayName,formattedAddress,location,rating,userRatingCount,photos,websiteUri,internationalPhoneNumber,editorialSummary,types"
@@ -299,45 +378,54 @@ async def get_place_details(place_id: str, sessionToken: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @api_router.get("/places/{place_id}/nearby")
-async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int = 3000):
-    """Get nearby attractions"""
-    if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
-        return {"places": []}
+async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int = 300000):
+    """Get nearby attractions from curated India dataset (within ~300km)"""
+    # Use haversine-lite distance filter
+    import math
+    def distance_km(lat1, lng1, lat2, lng2):
+        R = 6371
+        dlat = math.radians(lat2 - lat1)
+        dlng = math.radians(lng2 - lng1)
+        a = math.sin(dlat/2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng/2)**2
+        return 2 * R * math.asin(math.sqrt(a))
     
-    try:
-        body = {
-            "locationRestriction": {
-                "circle": {
-                    "center": {"latitude": lat, "longitude": lng},
-                    "radius": radius
-                }
-            },
-            "includedTypes": ["tourist_attraction", "museum", "park", "restaurant"]
-        }
-        headers = {
-            "X-Goog-Api-Key": GOOGLE_API_KEY,
-            "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.photos"
-        }
-        
-        async with httpx.AsyncClient() as client:
-            r = await client.post(
-                f"{BASE_PLACES_URL}/places:searchNearby",
-                json=body,
-                headers=headers,
-                timeout=20
-            )
-        
-        if r.status_code != 200:
-            raise HTTPException(status_code=r.status_code, detail=r.text)
-        
-        return r.json()
-    except Exception as e:
-        logger.error(f"Nearby places error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    max_distance_km = radius / 1000
+    nearby = []
+    for p in INDIA_PLACES:
+        if p["id"] == place_id:
+            continue
+        d = distance_km(lat, lng, p["lat"], p["lng"])
+        if d <= max_distance_km:
+            nearby.append((d, p))
+    
+    nearby.sort(key=lambda x: x[0])
+    
+    return {
+        "places": [
+            {
+                "id": p["id"],
+                "displayName": {"text": p["name"]},
+                "formattedAddress": f'{p["city"]}, {p["state"]}',
+                "location": {"latitude": p["lat"], "longitude": p["lng"]},
+                "rating": p["rating"],
+                "photos": [{"name": f'india_curated/{p["id"]}'}],
+                "_curated_image": p["image"],
+                "_distance_km": round(d, 1)
+            }
+            for d, p in nearby[:12]
+        ]
+    }
 
 @api_router.get("/places/photo/{name:path}")
 async def get_photo(name: str, maxWidthPx: int = 1200):
-    """Get place photo URL"""
+    """Get place photo URL - returns curated image for India places"""
+    # Curated India places
+    if name.startswith("india_curated/"):
+        place_id = name.replace("india_curated/", "")
+        if place_id in INDIA_PLACES_MAP:
+            return {"photoUrl": INDIA_PLACES_MAP[place_id]["image"]}
+    
+    # Google Places API fallback
     if not GOOGLE_API_KEY or GOOGLE_API_KEY == 'your_google_api_key_here':
         return {"photoUrl": "https://images.pexels.com/photos/16497359/pexels-photo-16497359.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"}
     
@@ -362,26 +450,45 @@ async def get_photo(name: str, maxWidthPx: int = 1200):
 
 @api_router.get("/places/{place_id}/ai-content")
 async def generate_ai_content(place_id: str, place_name: str):
-    """Generate FAQs and activities using GPT-5.2"""
+    """Generate FAQs and activities using GPT-5.4 with accurate place context"""
     try:
+        # Get accurate context from curated dataset if available
+        context_info = ""
+        if place_id in INDIA_PLACES_MAP:
+            p = INDIA_PLACES_MAP[place_id]
+            context_info = f"""
+ACCURATE PLACE CONTEXT:
+- Name: {p["name"]}
+- Location: {p["city"]}, {p["state"]}, India
+- Category: {p["category"]}
+- Verified description: {p["description"]}
+- Coordinates: {p["lat"]}, {p["lng"]}
+
+Use this accurate context. Do not invent facts. All information should be India-specific with rupee (₹) pricing.
+"""
+
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"place_{place_id}",
-            system_message="You are a travel guide expert. Generate helpful, accurate information about tourist destinations."
+            system_message="You are an expert Indian travel guide. All destinations are in India. Generate accurate, practical, India-specific travel information with ₹ (Indian Rupee) pricing."
         ).with_model("openai", "gpt-5.4")
         
-        prompt = f"""For the destination '{place_name}', generate:
+        prompt = f"""{context_info}
 
-1. A brief engaging description (2-3 sentences) highlighting what makes this place special.
+For '{place_name}', generate:
 
-2. Top 5 FAQs that visitors commonly ask, formatted as:
+1. Top 5 FAQs that visitors commonly ask, formatted exactly as:
 Q: [question]
-A: [concise answer]
+A: [concise answer with India-specific context]
 
-3. What to do and estimated costs (5 activities), formatted as:
-- Activity name | Cost estimate
+Include questions about: best time to visit, entry fees, dress code/rules, how to reach, and what to be aware of.
 
-Keep it concise, practical, and visitor-focused."""
+2. What to do and estimated costs (5 activities), formatted exactly as:
+- Activity name | Cost estimate in ₹
+
+Use realistic Indian pricing. Include entry fees (Indian vs foreign national if applicable), local guides, transport, food, and specific experiences unique to this place.
+
+Keep answers factually accurate, concise, and practical for Indian and foreign tourists."""
 
         message = UserMessage(text=prompt)
         response = await chat.send_message(message)

@@ -18,12 +18,22 @@ export const Home = () => {
   const [suggestions, setSuggestions] = useState([]);
   const [sessionToken, setSessionToken] = useState('');
   const [loading, setLoading] = useState(false);
+  const [featured, setFeatured] = useState([]);
+  const [categories, setCategories] = useState([]);
 
   useEffect(() => {
-    // Get session token for Places API
+    // Get session token and featured places
     axios.get(`${API_URL}/api/places/session-token`)
       .then(res => setSessionToken(res.data.sessionToken))
       .catch(err => console.error('Session token error:', err));
+
+    axios.get(`${API_URL}/api/places/featured?limit=12`)
+      .then(res => setFeatured(res.data.places || []))
+      .catch(err => console.error('Featured error:', err));
+
+    axios.get(`${API_URL}/api/places/categories`)
+      .then(res => setCategories(res.data.categories || []))
+      .catch(err => console.error('Categories error:', err));
   }, []);
 
   useEffect(() => {
@@ -108,12 +118,13 @@ export const Home = () => {
               data-testid={HOME.heroTitle}
               className="text-5xl sm:text-6xl lg:text-7xl font-light tracking-tight mb-6 text-balance"
             >
-              Explore the World's
+              Discover
+              <span className="text-emerald-800 dark:text-[#D4AF37]"> Incredible India</span>
               <br />
-              <span className="text-emerald-800 dark:text-[#D4AF37]">Most Beautiful</span> Places
+              One Place at a Time
             </h1>
             <p className="text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl mx-auto">
-              Your premium companion for discovering architectural wonders, hidden gems, and unforgettable experiences
+              Your premium companion for exploring {featured.length > 0 ? '100+' : ''} handpicked destinations across India — from Himalayan monasteries to coastal palaces, ancient temples to modern marvels
             </p>
           </motion.div>
 
@@ -165,8 +176,74 @@ export const Home = () => {
         </div>
       </section>
 
+      {/* Featured Destinations Section */}
+      {featured.length > 0 && (
+        <section className="py-16 px-6 bg-[#F4F1EB] dark:bg-[#141414]" data-testid="home-featured-section">
+          <div className="max-w-7xl mx-auto">
+            <div className="mb-10 flex items-end justify-between flex-wrap gap-4">
+              <div>
+                <p className="text-xs uppercase tracking-[0.3em] text-emerald-800 dark:text-[#D4AF37] mb-2">Handpicked</p>
+                <h2 className="text-3xl sm:text-4xl font-light tracking-tight">Featured Destinations</h2>
+                <p className="text-slate-600 dark:text-slate-400 mt-2">Iconic places every traveler in India should experience</p>
+              </div>
+              {categories.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {categories.slice(0, 6).map(cat => (
+                    <span
+                      key={cat.name}
+                      data-testid={`home-category-${cat.name.toLowerCase().replace(/\s|\//g, '-')}`}
+                      className="px-3 py-1 rounded-full text-xs bg-white dark:bg-black/40 border border-emerald-800/20 dark:border-[#D4AF37]/20 text-slate-700 dark:text-slate-300"
+                    >
+                      {cat.name} · {cat.count}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {featured.map((place, index) => (
+                <motion.button
+                  key={place.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: index * 0.05 }}
+                  onClick={() => navigate(`/place/${place.id}?sessionToken=${sessionToken}`)}
+                  data-testid={`home-featured-place-${index}`}
+                  className="group text-left rounded-xl overflow-hidden bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 hover-lift"
+                >
+                  <div className="relative h-52 overflow-hidden">
+                    <img
+                      src={place.image}
+                      alt={place.name}
+                      onError={(e) => { e.target.src = 'https://images.pexels.com/photos/16497359/pexels-photo-16497359.jpeg?auto=compress&cs=tinysrgb&w=940'; }}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                    <div className="absolute top-3 right-3 px-2 py-1 rounded-full bg-white/90 dark:bg-black/70 backdrop-blur-md text-xs font-medium">
+                      ★ {place.rating}
+                    </div>
+                    <div className="absolute bottom-3 left-3 px-2 py-1 rounded bg-emerald-800/90 dark:bg-[#D4AF37]/90 backdrop-blur-md text-xs text-white dark:text-black font-medium">
+                      {place.category}
+                    </div>
+                  </div>
+                  <div className="p-5">
+                    <h3 className="text-lg font-medium mb-1">{place.name}</h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                      <MapPin className="w-3 h-3" />
+                      {place.city}, {place.state}
+                    </p>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Features Section */}
-      <section className="py-20 px-6 bg-[#F4F1EB] dark:bg-[#141414]">
+      <section className="py-20 px-6 bg-[#FDFBF7] dark:bg-[#0A0A0A]">
         <div className="max-w-6xl mx-auto">
           <div className="grid md:grid-cols-3 gap-8">
             <motion.div
@@ -181,7 +258,7 @@ export const Home = () => {
               </div>
               <h3 className="text-xl font-medium">Discover</h3>
               <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                Search and explore destinations worldwide with detailed information and AI-powered insights
+                Search and explore 100+ handpicked Indian destinations with accurate details and AI-powered insights
               </p>
             </motion.div>
 
