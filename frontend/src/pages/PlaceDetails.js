@@ -5,6 +5,7 @@ import { MapPin, Star, Phone, Globe, Heart, Check, MapPinned, ArrowLeft, Navigat
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/context/AuthContext';
 import { PLACE } from '@/constants/testIds';
 import { toast } from 'sonner';
@@ -245,6 +246,7 @@ export const PlaceDetails = () => {
               Dashboard
             </Button>
           )}
+          <ThemeToggle />
         </div>
       </header>
 

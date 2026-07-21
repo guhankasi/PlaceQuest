@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/context/AuthContext';
 import { DASHBOARD } from '@/constants/testIds';
 import { toast } from 'sonner';
@@ -93,10 +94,12 @@ export const Dashboard = () => {
             variant="ghost"
             onClick={handleLogout}
             className="hover:bg-red-500/10 text-red-600 dark:text-red-400"
+            data-testid="auth-logout-button"
           >
             <LogOut className="w-4 h-4 mr-2" />
             Logout
           </Button>
+          <ThemeToggle />
         </div>
       </header>
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { AUTH } from '@/constants/testIds';
 
 export const Login = () => {
@@ -17,8 +18,11 @@ export const Login = () => {
       <motion.div
         initial={{ opacity: 0, x: -20 }}
         animate={{ opacity: 1, x: 0 }}
-        className="flex items-center justify-center p-8 bg-[#FDFBF7] dark:bg-[#0A0A0A]"
+        className="flex items-center justify-center p-8 bg-[#FDFBF7] dark:bg-[#0A0A0A] relative"
       >
+        <div className="absolute top-6 right-6">
+          <ThemeToggle />
+        </div>
         <div className="w-full max-w-md space-y-8">
           <div className="text-center space-y-2">
             <div className="flex items-center justify-center gap-2 mb-6">

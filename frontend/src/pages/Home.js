@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { MapPin, Search, TrendingUp, Award, Compass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/context/AuthContext';
 import { SEARCH, HOME } from '@/constants/testIds';
 import axios from 'axios';
@@ -69,6 +70,7 @@ export const Home = () => {
             <span className="text-2xl font-light tracking-tight">PlaceQuest</span>
           </div>
           <div className="flex items-center gap-4">
+            <ThemeToggle />
             {user ? (
               <>
                 <Button
