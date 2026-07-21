@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MapPin, LogOut, Award, Heart, MapPinned, TrendingUp, X } from 'lucide-react';
+import { MapPin, LogOut, Award, Heart, MapPinned, TrendingUp, X, Stamp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -118,6 +118,15 @@ export const Dashboard = () => {
               <p className="text-lg text-slate-600 dark:text-slate-400">
                 Your exploration journey continues
               </p>
+              <Button
+                data-testid="dashboard-view-passport-button"
+                onClick={() => navigate(`/passport/${user?.user_id}`)}
+                variant="outline"
+                className="mt-4 border-emerald-800/30 dark:border-[#D4AF37]/30 hover:bg-emerald-800/10 dark:hover:bg-[#D4AF37]/10"
+              >
+                <Stamp className="w-4 h-4 mr-2" />
+                View My Travel Passport
+              </Button>
             </div>
             {user?.picture && (
               <img

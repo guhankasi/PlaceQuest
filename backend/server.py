@@ -522,6 +522,47 @@ async def get_progress(request: Request, authorization: Optional[str] = Header(N
         "next_milestone": 5 if visited_count < 5 else (10 if visited_count < 10 else (25 if visited_count < 25 else (50 if visited_count < 50 else 100)))
     }
 
+# ===================== PUBLIC PASSPORT ENDPOINT =====================
+
+@api_router.get("/passport/{user_id}")
+async def get_public_passport(user_id: str):
+    """Public passport view - no auth required. Returns user's travel stamps."""
+    # Get user info (only name and picture - no email)
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0, "name": 1, "picture": 1, "created_at": 1, "user_id": 1})
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="Passport not found")
+    
+    # Get all visited places
+    visited = await db.visited_places.find(
+        {"user_id": user_id},
+        {"_id": 0}
+    ).sort("visited_at", -1).to_list(1000)
+    
+    visited_count = len(visited)
+    
+    # Calculate level
+    level = "Novice Explorer"
+    if visited_count >= 50:
+        level = "Master Traveler"
+    elif visited_count >= 25:
+        level = "Seasoned Voyager"
+    elif visited_count >= 10:
+        level = "Enthusiastic Wanderer"
+    elif visited_count >= 5:
+        level = "Curious Adventurer"
+    
+    return {
+        "user": {
+            "user_id": user_doc["user_id"],
+            "name": user_doc.get("name", "Traveler"),
+            "picture": user_doc.get("picture"),
+            "member_since": user_doc.get("created_at")
+        },
+        "level": level,
+        "visited_count": visited_count,
+        "stamps": visited
+    }
+
 # Include router
 app.include_router(api_router)
 

@@ -9,6 +9,7 @@ import { Login } from '@/pages/Login';
 import { AuthCallback } from '@/pages/AuthCallback';
 import { Dashboard } from '@/pages/Dashboard';
 import { PlaceDetails } from '@/pages/PlaceDetails';
+import { Passport } from '@/pages/Passport';
 
 function AppRouter() {
   const location = useLocation();
@@ -25,6 +26,7 @@ function AppRouter() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/place/:placeId" element={<PlaceDetails />} />
+      <Route path="/passport/:userId" element={<Passport />} />
       <Route
         path="/dashboard"
         element={
