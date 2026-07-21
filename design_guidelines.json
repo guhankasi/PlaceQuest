@@ -1,0 +1,137 @@
+{
+  "theme_strategy": "Hybrid theme: Organic & Earthy (Light Mode) for daytime exploration vibes, switching to Luxury Deep Slate (Dark Mode) for an upscale, cinematic aesthetic.",
+  "typography": {
+    "fonts": [
+      {
+        "role": "Headings",
+        "family": "Playfair Display",
+        "class": "font-serif",
+        "rules": "Used for all H1, H2, and Hero Titles. Must use tight letter spacing (tracking-tight or tracking-tighter). Never bold—use font-light or font-medium for elegance."
+      },
+      {
+        "role": "Body & UI",
+        "family": "Outfit",
+        "class": "font-sans",
+        "rules": "Clean geometric sans for readability. Use leading-relaxed for body copy."
+      }
+    ],
+    "scale": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight",
+      "overline": "text-xs uppercase tracking-[0.2em] font-semibold",
+      "body": "text-base leading-relaxed"
+    }
+  },
+  "colors": {
+    "archetype": "Organic & Earthy mixed with Luxury",
+    "light": {
+      "background": "bg-[#FDFBF7]",
+      "surface": "bg-[#F4F1EB]",
+      "primary_text": "text-slate-900",
+      "secondary_text": "text-slate-600",
+      "accent": "bg-emerald-800 text-white",
+      "border": "border-slate-200"
+    },
+    "dark": {
+      "background": "bg-[#0A0A0A]",
+      "surface": "bg-[#141414]",
+      "primary_text": "text-slate-50",
+      "secondary_text": "text-slate-400",
+      "accent": "bg-[#D4AF37] text-black",
+      "border": "border-white/10"
+    },
+    "rules": "No pure black or pure white backgrounds. Ensure >= 4.5:1 contrast for all text. Hover states must be explicitly defined and use lighter hues."
+  },
+  "visual_enhancers": {
+    "glassmorphism": "Use 'Crystal Glass' for Sticky Headers and Autocomplete Search Dropdowns: backdrop-blur-2xl, bg-white/70 (light) or bg-black/60 (dark), with a 1px delicate inner stroke (border-white/20). CRITICAL: NEVER use completely transparent backgrounds for headers or overlays.",
+    "shadows": "Ambient diffuse shadows for Light Mode (shadow-[0_8px_32px_rgba(0,0,0,0.08)]). Glow effects for Dark Mode active states.",
+    "textures": "Subtle noise/grain overlay on hero images to kill digital flatness and enhance the cinematic travel feel."
+  },
+  "component_guidelines": {
+    "Header": "Fixed top, Crystal Glass effect (backdrop-blur-xl bg-white/70). Must contain Brand Logo, Navigation Links (visible on desktop), Search Trigger, and Auth CTA. DO NOT use complete transparent background.",
+    "Search_Autocomplete": "Massive, centered on Home page. When typing, dropdown must use glassmorphism, clearly separating suggestions (Places vs Categories) with icons.",
+    "Hero_Section": "Place Details: Full width or large bento rounded container. Image must have a gradient overlay (bg-gradient-to-t from-black/70 via-black/20 to-transparent) so text is highly readable.",
+    "Costs_Activities_Card": "Use 'The Tracing Beam' or a sharp Neumorphic border. Itemized lists with Outfit for numbers.",
+    "Interactive_Map": "Rounded container (max 8px radius) with dark/light map tiles matching the active theme. Add 'Get Directions' floating button inside the map.",
+    "Gamification_Dashboard": "High-density grid (Dashboard Mode B). Use solid flat surfaces for data clarity. Progress bar should use the primary accent color.",
+    "Forms": "Auth pages (Login/Signup) should be split-screen: left side form (Shadcn customized), right side full-height travel image."
+  },
+  "grids": {
+    "marketing_pages": "Mode A: 'Tetris' Grid (gap-8 to gap-12). Asymmetrical layouts for Home page and nearby attractions.",
+    "dashboard_pages": "Mode B: High Density Grid (gap-4 to gap-6). Used for the User Profile, Progress Report, and Wishlist."
+  },
+  "layouts": {
+    "Place_Details": "Grid-cols-1 md:grid-cols-12. Hero image spans col-span-12. Below hero: Left column (col-span-8) for History, FAQ, Map. Right column (col-span-4) for Costs & Activities sticky card.",
+    "Dashboard": "Sidebar navigation (col-span-2) + Main content area (col-span-10) displaying stats, badges, and list of places."
+  },
+  "motion": {
+    "page_transitions": "Framer Motion for smooth fade-in and slide-up (y: 20 -> 0).",
+    "interactions": "Hover states must have slight lift (-translate-y-1) and shadow expansion. Buttons use scale on tap (scale: 0.98).",
+    "scroll": "Use Lenis for smooth momentum scrolling to make the travel discovery feel premium."
+  },
+  "accessibility": {
+    "contrast": "Minimum 4.5:1 text contrast. Use APCA calculator principles. Overlays on images are mandatory for text legibility.",
+    "testing": "All interactive elements (buttons, inputs, map pins, marked-as-visited toggles) MUST have data-testid attributes.",
+    "motion": "Respect prefers-reduced-motion."
+  },
+  "media": {
+    "images": "Images must not exceed 80vh on mobile. Use object-cover and aspect ratios to prevent layout shifts. High-quality editorial style photos.",
+    "icons": "Use @phosphor-icons/react for elegant, duotone, or light weight icons."
+  },
+  "3d_libraries": {
+    "recommendation": "React Map GL (Mapbox wrapper) for immersive map experiences. TSParticles for subtle atmospheric dust in the Hero section of the home page. Avoid heavy 3D models to keep the app highly performant for travelers on mobile."
+  },
+  "image_urls": {
+    "hero_backgrounds": [
+      {
+        "category": "taj_mahal_sunset",
+        "url": "https://images.pexels.com/photos/16497359/pexels-photo-16497359.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Use in Home Page Hero or Place Details Hero"
+      },
+      {
+        "category": "chennai_skyline",
+        "url": "https://images.unsplash.com/photo-1769598943111-19be2f234028?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NjZ8MHwxfHNlYXJjaHwxfHxjaGVubmFpJTIwc2t5bGluZXxlbnwwfHx8fDE3ODQ2MTUzNTV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Use for Indian urban destination thumbnails"
+      }
+    ],
+    "auth_split_screen": [
+      {
+        "category": "luxury_resort",
+        "url": "https://images.pexels.com/photos/7748791/pexels-photo-7748791.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Use as the right-side cover image on Login/Signup pages"
+      }
+    ],
+    "user_avatar": [
+      {
+        "category": "traveler_portrait",
+        "url": "https://images.pexels.com/photos/4427651/pexels-photo-4427651.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Use as default placeholder for user profile dashboard"
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install required dependencies: framer-motion, @phosphor-icons/react, lenis, react-map-gl (or leaflet/react-leaflet for open source maps)",
+    "Use pure HTML/Tailwind for marketing layouts (Home, Place Details hero), but heavily use Shadcn UI for interactive pieces (Search Input, Command Palette, Accordions, Tabs for dashboard).",
+    "Create a persistent User Context to handle mock authentication state (Logged in vs Logged out).",
+    "For the Maps API, mock the autocomplete behavior using an array of popular Indian destinations if an actual API key isn't provided.",
+    "Do NOT use pure #000000 or #FFFFFF for backgrounds. Always use the tinted variants defined in colors.",
+    "Ensure the 'Mark as Visited' and 'Add to Wishlist' buttons are prominently featured and trigger a toast notification (using Sonner).",
+    "All components MUST be written as .jsx or .js files, as the project does not use TypeScript.",
+    "CRITICAL: DO NOT use complete transparent background in header, overlays, any surface that has content under it."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic outputs. Avoid the 'AI slop' aesthetic. Create creative, distinctive frontends.",
+    "Do not use dark colors as gradients.",
+    "Do not make generic centered layouts, simplistic gradients, or uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy and glassmorphism (12-24px blur).",
+    "You MUST NOT apply universal transition (e.g., transition: all). Add transitions for specific interactive elements.",
+    "You MUST NOT center align the app container (.App { text-align: center; } is banned).",
+    "Always use modern button styles (pill-shaped or sharp) with interaction animations & context-relevant colors.",
+    "NEVER use AI assistant Emoji characters for icons.",
+    "Every interaction needs micro-animations: hover states, transitions, parallax, entrance animations.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Prioritize using pre-existing components from src/components/ui.",
+    "Use 'sonner' for toast notifications (located in /app/frontend/src/components/ui/sonner.jsx or equivalent).",
+    "All interactive and key informational elements MUST include a data-testid attribute to facilitate robust automated testing."
+  ]
+}
