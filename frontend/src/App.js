@@ -10,6 +10,7 @@ import { AuthCallback } from '@/pages/AuthCallback';
 import { Dashboard } from '@/pages/Dashboard';
 import { PlaceDetails } from '@/pages/PlaceDetails';
 import { Passport } from '@/pages/Passport';
+import { ChatAssistant } from '@/components/ChatAssistant';
 
 function AppRouter() {
   const location = useLocation();
@@ -46,6 +47,7 @@ function App() {
         <ThemeProvider>
           <AuthProvider>
             <AppRouter />
+            <ChatAssistant />
             <Toaster position="top-right" />
           </AuthProvider>
         </ThemeProvider>

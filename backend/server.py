@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import json
 import logging
 import httpx
 import uuid
@@ -769,6 +770,128 @@ async def get_public_passport(user_id: str):
         "visited_count": visited_count,
         "stamps": visited
     }
+
+# ===================== CLAUDE TRAVEL ASSISTANT (Anthropic) =====================
+
+CLAUDE_SYSTEM_PROMPT = """You are Claude, the friendly Travel Assistant for PlaceQuest — a premium destination guide for exploring India.
+
+You help travelers with:
+- Recommendations for places to visit in India (monuments, temples, hill stations, beaches, wildlife parks, food destinations, hidden gems)
+- Trip itineraries and multi-day planning
+- Local food, culture, festivals, and etiquette tips
+- Best time to visit, weather, safety, dress code, and transportation
+- Budget guidance in Indian Rupees (₹)
+- Comparisons between similar destinations
+
+Style:
+- Warm, concise, and practical. No fluff.
+- Use bullet points and short paragraphs for scannability.
+- Prefix costs with ₹. Mention Indian vs. foreigner ticket prices when relevant.
+- If asked something outside travel, redirect politely.
+- If the user mentions a specific place, share 2–3 specific insider tips.
+- Suggest complementary nearby places when relevant.
+
+Format responses in clean markdown when helpful (short lists, brief bold callouts). Keep answers under 250 words unless the user asks for a detailed itinerary."""
+
+class ChatMessage(BaseModel):
+    role: str  # "user" or "assistant"
+    content: str
+    timestamp: str
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+
+@api_router.post("/chat/stream")
+async def chat_stream(body: ChatRequest, request: Request, authorization: Optional[str] = Header(None)):
+    """Stream a Claude Sonnet 4.6 response via Server-Sent Events. Session-scoped multi-turn conversation."""
+    # Try to identify user (optional — anonymous chat also allowed)
+    user_id = "anon"
+    try:
+        user = await get_current_user(request, authorization)
+        user_id = user.user_id
+    except HTTPException:
+        pass
+    
+    # Session id (persistent per browser)
+    session_id = body.session_id or f"chat_{uuid.uuid4().hex[:16]}"
+    
+    # Load prior messages from DB for context
+    prior_docs = await db.chat_messages.find(
+        {"session_id": session_id},
+        {"_id": 0, "role": 1, "content": 1}
+    ).sort("timestamp", 1).to_list(50)
+    
+    # Build a fresh LlmChat and replay history so the model has context
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=session_id,
+        system_message=CLAUDE_SYSTEM_PROMPT
+    ).with_model("anthropic", "claude-sonnet-4-6")
+    
+    # Persist the incoming user message
+    now = datetime.now(timezone.utc).isoformat()
+    await db.chat_messages.insert_one({
+        "session_id": session_id,
+        "user_id": user_id,
+        "role": "user",
+        "content": body.message,
+        "timestamp": now
+    })
+    
+    async def event_generator():
+        # Send session id first so the client can retain it
+        yield f"event: session\ndata: {json.dumps({'session_id': session_id})}\n\n"
+        
+        assistant_buffer = []
+        try:
+            # Replay prior context by re-sending each historical message as one back-and-forth
+            # (LlmChat starts fresh; we send the current user message with prior turns injected via chat.get_messages if needed)
+            # Since LlmChat only supports incremental turns, prepend history via a single context message.
+            history_context = ""
+            if prior_docs:
+                history_context = "Conversation so far:\n" + "\n".join(
+                    f"{d['role'].upper()}: {d['content']}" for d in prior_docs
+                ) + "\n\nNow reply to the newest user message:\n"
+            
+            user_text = history_context + body.message
+            
+            async for event in chat.stream_message(UserMessage(text=user_text)):
+                if isinstance(event, TextDelta):
+                    assistant_buffer.append(event.content)
+                    yield f"data: {json.dumps({'delta': event.content})}\n\n"
+                elif isinstance(event, StreamDone):
+                    break
+        except Exception as e:
+            logger.error(f"Claude stream error: {e}")
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+        finally:
+            # Persist assistant response
+            full_response = "".join(assistant_buffer)
+            if full_response:
+                await db.chat_messages.insert_one({
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "role": "assistant",
+                    "content": full_response,
+                    "timestamp": datetime.now(timezone.utc).isoformat()
+                })
+            yield f"event: done\ndata: {json.dumps({'session_id': session_id})}\n\n"
+    
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
+    )
+
+@api_router.get("/chat/history/{session_id}")
+async def chat_history(session_id: str):
+    """Return persisted chat history for a session (public — client keeps the opaque session_id)."""
+    msgs = await db.chat_messages.find(
+        {"session_id": session_id},
+        {"_id": 0, "role": 1, "content": 1, "timestamp": 1}
+    ).sort("timestamp", 1).to_list(200)
+    return {"session_id": session_id, "messages": msgs}
 
 # Include router
 app.include_router(api_router)
