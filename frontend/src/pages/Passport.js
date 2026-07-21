@@ -348,14 +348,22 @@ export const Passport = () => {
                     </div>
 
                     {/* Photo thumbnail */}
-                    {stamp.place_photo && (
+                    {stamp.place_photo ? (
                       <div className="mb-4 rounded overflow-hidden h-32 relative z-10">
                         <img
                           src={stamp.place_photo}
                           alt={stamp.place_name}
+                          onError={(e) => { e.target.style.display = 'none'; }}
                           className="w-full h-full object-cover"
                           style={{ filter: 'sepia(0.15) contrast(1.05)' }}
                         />
+                      </div>
+                    ) : (
+                      <div
+                        className="mb-4 rounded h-32 relative z-10 flex items-center justify-center"
+                        style={{ backgroundColor: `${color.border}15` }}
+                      >
+                        <MapPin className="w-12 h-12" style={{ color: color.border, opacity: 0.3 }} />
                       </div>
                     )}
 
