@@ -282,12 +282,12 @@ async def autocomplete(
     sessionToken: str = Query(...),
     country: Optional[str] = None
 ):
-    """Autocomplete places search - searches curated India places dataset (100+ accurate destinations)"""
+    """Autocomplete: merges curated India dataset (149 places, top priority) with Google Places API (all places)"""
     query = q.lower().strip()
-    matches = []
+    curated_matches = []
     
+    # === CURATED DATASET SEARCH (top priority) ===
     for place in INDIA_PLACES:
-        # Score matches: name > city > state > category
         name_lower = place["name"].lower()
         city_lower = place["city"].lower()
         state_lower = place["state"].lower()
@@ -308,24 +308,62 @@ async def autocomplete(
             score = 20
         
         if score > 0:
-            matches.append((score, place))
+            curated_matches.append((score, place))
     
-    # Sort by score (highest first), then by rating
-    matches.sort(key=lambda x: (-x[0], -x[1].get("rating", 0)))
+    curated_matches.sort(key=lambda x: (-x[0], -x[1].get("rating", 0)))
     
-    suggestions = [
+    curated_suggestions = [
         {
             "placePrediction": {
                 "place": place["id"],
-                "text": {
-                    "text": f'{place["name"]}, {place["city"]}, {place["state"]}'
-                }
+                "text": {"text": f'{place["name"]}, {place["city"]}, {place["state"]}'},
+                "curated": True
             }
         }
-        for _, place in matches[:10]
+        for _, place in curated_matches[:5]
     ]
     
-    return {"suggestions": suggestions}
+    # === GOOGLE PLACES API SEARCH (exhaustive) ===
+    google_suggestions = []
+    if GOOGLE_API_KEY and GOOGLE_API_KEY != 'your_google_api_key_here':
+        try:
+            body = {"input": q, "sessionToken": sessionToken, "includedRegionCodes": ["in"]}
+            if country:
+                body["includedRegionCodes"] = [country]
+            
+            headers = {
+                "X-Goog-Api-Key": GOOGLE_API_KEY,
+                "X-Goog-FieldMask": "suggestions.placePrediction.place,suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types"
+            }
+            
+            async with httpx.AsyncClient() as gc:
+                r = await gc.post(
+                    f"{BASE_PLACES_URL}/places:autocomplete",
+                    json=body,
+                    headers=headers,
+                    timeout=10
+                )
+            
+            if r.status_code == 200:
+                data = r.json()
+                for suggestion in data.get("suggestions", []):
+                    pred = suggestion.get("placePrediction", {})
+                    if pred:
+                        google_suggestions.append({
+                            "placePrediction": {
+                                "place": pred.get("placeId") or pred.get("place"),
+                                "text": pred.get("text", {}),
+                                "curated": False
+                            }
+                        })
+            else:
+                logger.warning(f"Google autocomplete returned {r.status_code}: {r.text[:200]}")
+        except Exception as e:
+            logger.error(f"Google autocomplete error: {e}")
+    
+    # Merge: curated first, then Google. Cap at 12 total.
+    merged = curated_suggestions + google_suggestions[:12 - len(curated_suggestions)]
+    return {"suggestions": merged}
 
 # Build a lookup dict for fast access
 INDIA_PLACES_MAP = {p["id"]: p for p in INDIA_PLACES}
@@ -378,9 +416,8 @@ async def get_place_details(place_id: str, sessionToken: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @api_router.get("/places/{place_id}/nearby")
-async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int = 300000):
-    """Get nearby attractions from curated India dataset (within ~300km)"""
-    # Use haversine-lite distance filter
+async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int = 5000):
+    """Get nearby attractions - merges curated India places with Google Places Nearby search (all types: restaurants, cafes, malls, attractions)"""
     import math
     def distance_km(lat1, lng1, lat2, lng2):
         R = 6371
@@ -389,32 +426,83 @@ async def get_nearby_places(place_id: str, lat: float, lng: float, radius: int =
         a = math.sin(dlat/2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng/2)**2
         return 2 * R * math.asin(math.sqrt(a))
     
-    max_distance_km = radius / 1000
-    nearby = []
+    # === CURATED NEARBY (within ~300km, since curated places are spaced far apart) ===
+    curated_nearby = []
     for p in INDIA_PLACES:
         if p["id"] == place_id:
             continue
         d = distance_km(lat, lng, p["lat"], p["lng"])
-        if d <= max_distance_km:
-            nearby.append((d, p))
+        if d <= 300:
+            curated_nearby.append((d, p))
+    curated_nearby.sort(key=lambda x: x[0])
     
-    nearby.sort(key=lambda x: x[0])
+    curated_results = [
+        {
+            "id": p["id"],
+            "displayName": {"text": p["name"]},
+            "formattedAddress": f'{p["city"]}, {p["state"]}',
+            "location": {"latitude": p["lat"], "longitude": p["lng"]},
+            "rating": p["rating"],
+            "photos": [{"name": f'india_curated/{p["id"]}'}],
+            "_curated_image": p["image"],
+            "_distance_km": round(d, 1),
+            "_source": "curated"
+        }
+        for d, p in curated_nearby[:6]
+    ]
     
-    return {
-        "places": [
-            {
-                "id": p["id"],
-                "displayName": {"text": p["name"]},
-                "formattedAddress": f'{p["city"]}, {p["state"]}',
-                "location": {"latitude": p["lat"], "longitude": p["lng"]},
-                "rating": p["rating"],
-                "photos": [{"name": f'india_curated/{p["id"]}'}],
-                "_curated_image": p["image"],
-                "_distance_km": round(d, 1)
+    # === GOOGLE PLACES NEARBY (all types within `radius` metres) ===
+    google_results = []
+    if GOOGLE_API_KEY and GOOGLE_API_KEY != 'your_google_api_key_here':
+        try:
+            body = {
+                "locationRestriction": {
+                    "circle": {
+                        "center": {"latitude": lat, "longitude": lng},
+                        "radius": min(radius, 50000)
+                    }
+                },
+                "includedTypes": [
+                    "tourist_attraction", "museum", "park", "restaurant", "cafe",
+                    "shopping_mall", "amusement_park", "aquarium", "art_gallery",
+                    "zoo", "hindu_temple", "church", "mosque", "night_club", "bar"
+                ],
+                "maxResultCount": 20
             }
-            for d, p in nearby[:12]
-        ]
-    }
+            headers = {
+                "X-Goog-Api-Key": GOOGLE_API_KEY,
+                "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.photos,places.types,places.primaryType"
+            }
+            
+            async with httpx.AsyncClient() as gc:
+                r = await gc.post(
+                    f"{BASE_PLACES_URL}/places:searchNearby",
+                    json=body,
+                    headers=headers,
+                    timeout=15
+                )
+            
+            if r.status_code == 200:
+                data = r.json()
+                for gp in data.get("places", []):
+                    photos = gp.get("photos", [])
+                    google_results.append({
+                        "id": gp.get("id"),
+                        "displayName": gp.get("displayName", {}),
+                        "formattedAddress": gp.get("formattedAddress", ""),
+                        "location": gp.get("location", {}),
+                        "rating": gp.get("rating"),
+                        "userRatingCount": gp.get("userRatingCount"),
+                        "photos": [{"name": p["name"]} for p in photos[:1]] if photos else [],
+                        "_primary_type": gp.get("primaryType", "").replace("_", " ").title(),
+                        "_source": "google"
+                    })
+            else:
+                logger.warning(f"Google nearby returned {r.status_code}: {r.text[:200]}")
+        except Exception as e:
+            logger.error(f"Google nearby error: {e}")
+    
+    return {"places": curated_results + google_results}
 
 @api_router.get("/places/photo/{name:path}")
 async def get_photo(name: str, maxWidthPx: int = 1200):
