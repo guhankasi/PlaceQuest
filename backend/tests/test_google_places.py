@@ -39,7 +39,7 @@ class TestAutocomplete:
         assert r.status_code == 200
         rows = _flatten(r.json().get("suggestions", []))
         assert len(rows) > 0
-        assert rows[0][2] is True, f"first suggestion not curated: {rows[0]}"
+        assert rows[0][2] == True, f"first suggestion not curated: {rows[0]}"
         curated_count = sum(1 for _, _, c in rows if c)
         google_count = sum(1 for _, _, c in rows if not c)
         assert curated_count >= 1

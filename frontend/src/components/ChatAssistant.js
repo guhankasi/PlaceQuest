@@ -16,38 +16,61 @@ const SUGGESTIONS = [
   'Hidden beaches in South India',
 ];
 
-// Very small markdown-lite renderer (bold + bullets + newlines)
+// Safe React node renderer for lightweight markdown (bullets, bold, italics, inline code)
+// NO dangerouslySetInnerHTML — every character is rendered through React's escaping
+function renderInline(text) {
+  const tokens = [];
+  let remaining = text;
+  let key = 0;
+  // Match **bold**, *italic*, `code` in order
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/;
+  while (remaining.length > 0) {
+    const match = remaining.match(pattern);
+    if (!match) {
+      tokens.push(<span key={`t-${key++}`}>{remaining}</span>);
+      break;
+    }
+    const idx = match.index;
+    if (idx > 0) {
+      tokens.push(<span key={`t-${key++}`}>{remaining.slice(0, idx)}</span>);
+    }
+    const token = match[0];
+    if (token.startsWith('**')) {
+      tokens.push(<strong key={`b-${key++}`}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('`')) {
+      tokens.push(
+        <code key={`c-${key++}`} className="px-1 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-xs">
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else {
+      tokens.push(<em key={`i-${key++}`}>{token.slice(1, -1)}</em>);
+    }
+    remaining = remaining.slice(idx + token.length);
+  }
+  return tokens;
+}
+
 function renderContent(text) {
   const lines = text.split('\n');
   return lines.map((line, i) => {
-    // Bullet point
+    const key = `line-${i}-${line.slice(0, 20)}`;
     if (/^\s*[-•*]\s+/.test(line)) {
       const content = line.replace(/^\s*[-•*]\s+/, '');
       return (
-        <div key={i} className="flex gap-2 my-1">
+        <div key={key} className="flex gap-2 my-1">
           <span className="text-emerald-800 dark:text-[#D4AF37]">•</span>
-          <span dangerouslySetInnerHTML={{ __html: applyInline(content) }} />
+          <span>{renderInline(content)}</span>
         </div>
       );
     }
-    // Heading
     if (/^#{1,3}\s+/.test(line)) {
       const content = line.replace(/^#{1,3}\s+/, '');
-      return <div key={i} className="font-semibold mt-2 mb-1">{content}</div>;
+      return <div key={key} className="font-semibold mt-2 mb-1">{content}</div>;
     }
-    if (line.trim() === '') return <div key={i} className="h-2" />;
-    return <div key={i} className="my-0.5" dangerouslySetInnerHTML={{ __html: applyInline(line) }} />;
+    if (line.trim() === '') return <div key={key} className="h-2" />;
+    return <div key={key} className="my-0.5">{renderInline(line)}</div>;
   });
-}
-
-function applyInline(text) {
-  // Escape HTML
-  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  // Bold **text**
-  return escaped
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`(.+?)`/g, '<code class="px-1 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-xs">$1</code>');
 }
 
 export const ChatAssistant = () => {
@@ -67,7 +90,7 @@ export const ChatAssistant = () => {
       fetch(`${API_URL}/api/chat/history/${sessionId}`, { credentials: 'include' })
         .then(r => r.ok ? r.json() : { messages: [] })
         .then(d => setMessages(d.messages || []))
-        .catch(() => {});
+        .catch(err => console.error('Failed to load chat history:', err));
     }
   }, [open, sessionId, messages.length, user]);
 
@@ -150,7 +173,7 @@ export const ChatAssistant = () => {
               toast.error('Claude: ' + payload.error);
             }
           } catch (e) {
-            // ignore malformed chunk
+            console.warn('Failed to parse SSE chunk:', dataStr.slice(0, 100), e);
           }
         }
       }

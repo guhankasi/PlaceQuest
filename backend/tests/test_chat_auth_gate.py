@@ -5,8 +5,8 @@ import pytest
 import requests
 
 BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://place-quest.preview.emergentagent.com').rstrip('/')
-SESSION_TOKEN = 'test_session_1784616648354'
-USER_ID = 'test-user-1784616648354'
+SESSION_TOKEN = os.environ.get('TEST_SESSION_TOKEN', 'test_session_1784616648354')
+USER_ID = os.environ.get('TEST_USER_ID', 'test-user-1784616648354')
 
 AUTH_HEADERS = {'Authorization': f'Bearer {SESSION_TOKEN}'}
 

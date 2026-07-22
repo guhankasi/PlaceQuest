@@ -93,7 +93,10 @@ export const PlaceDetails = () => {
         setIsVisited(visitedRes.data.some(v => v.place_id === placeId));
         setIsWishlisted(wishlistRes.data.some(w => w.place_id === placeId));
       } catch (err) {
-        // User not logged in - ignore
+        // 401 means user is not logged in - this is expected for public place views
+        if (err?.response?.status && err.response.status !== 401) {
+          console.warn('Failed to fetch visited/wishlist state:', err);
+        }
       }
     } catch (error) {
       console.error('Failed to fetch place details:', error);

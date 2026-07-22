@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MapPin, Share2, Twitter, Copy, Award, Stamp, ArrowLeft, Sparkles } from 'lucide-react';
@@ -26,11 +26,7 @@ export const Passport = () => {
   const [loading, setLoading] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
 
-  useEffect(() => {
-    fetchPassport();
-  }, [userId]);
-
-  const fetchPassport = async () => {
+  const fetchPassport = useCallback(async () => {
     try {
       setLoading(true);
       const res = await axios.get(`${API_URL}/api/passport/${userId}`);
@@ -41,7 +37,11 @@ export const Passport = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId]);
+
+  useEffect(() => {
+    fetchPassport();
+  }, [fetchPassport]);
 
   const shareUrl = window.location.href;
   const shareText = passport
@@ -81,7 +81,10 @@ export const Passport = () => {
           url: shareUrl,
         });
       } catch (err) {
-        // User cancelled
+        // AbortError = user cancelled the share sheet (expected UX flow); log others
+        if (err?.name !== 'AbortError') {
+          console.warn('Native share failed:', err);
+        }
       }
     } else {
       setShareOpen(!shareOpen);
